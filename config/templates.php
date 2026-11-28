@@ -1836,7 +1836,7 @@ return [
                 ['type' => 'WardrobesCTA',     'defaults' => ['heading' => 'Закажите расчет стоимости', 'ctaText' => 'Запись в салон', 'ctaLink' => '/contact']],
             ],
             '/showrooms' => [
-                ['type' => 'Hero',         'defaults' => ['label' => 'Где купить', 'title' => 'Наши салоны', 'description' => 'Посетите один из наших фирменных салонов. Оцените качество материалов вживую.', 'ctaText' => 'Посмотреть карту', 'ctaLink' => '#network-section', 'image' => 'https://storage.yandexcloud.net/leget-main/templates/promo-2/showrooms-hero-20261105.webp']],
+                ['type' => 'Hero',         'defaults' => ['label' => 'Где купить', 'title' => 'Наши салоны', 'description' => 'Посетите один из наших фирменных салонов. Оцените качество материалов вживую.', 'ctaText' => 'Адреса салонов', 'ctaLink' => '#network-section', 'image' => 'https://storage.yandexcloud.net/leget-main/templates/promo-2/showrooms-hero-20261105.webp']],
                 ['type' => 'ShowroomsMap', 'defaults' => []],
                 ['type' => 'ShowroomsCTA', 'defaults' => ['heading' => 'Нет времени на поездку в салон?', 'description' => 'Закажите выезд дизайнера на дом абсолютно бесплатно.', 'ctaText' => 'Вызвать дизайнера', 'ctaLink' => '/contact']],
             ],
