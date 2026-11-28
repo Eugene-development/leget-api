@@ -1596,7 +1596,6 @@ return [
             '/' => [
                 [
                     'type' => 'Hero',
-                    'inherit_default_fields' => ['mobileImage'],
                     'defaults' => [
                         'label' => 'Белорусская фабрика мебели',
                         'title' => 'Мебель европейского качества по доступной цене',
@@ -1605,7 +1604,6 @@ return [
                         'ctaPrimaryLink' => '/contact',
                         'ctaSecondary' => 'Запись в салон',
                         'ctaSecondaryLink' => '/actions',
-                        'mobileImage' => 'https://storage.yandexcloud.net/leget-main/templates/promo-2/mobile-hero-oak-kitchen.webp',
                     ],
                 ],
                 ['type' => 'Styles',     'defaults' => ['label' => 'Коллекции', 'heading' => 'Найдите свой стиль', 'allLinkText' => 'Все стили', 'allLink' => '/styles']],
