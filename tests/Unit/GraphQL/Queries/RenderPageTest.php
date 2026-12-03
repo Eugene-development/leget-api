@@ -242,7 +242,7 @@ class RenderPageTest extends TestCase
         return "render:{$version}:{$licenseId}:{$slug}".app(CatalogVisibility::class)->cacheSuffix(License::findOrFail($licenseId));
     }
 
-    private function createContext(array $headers = []): GraphQLContext
+    private function createContext(array $headers = [], ?User $user = null): GraphQLContext
     {
         $request = Request::create('/graphql', 'POST');
 
@@ -252,6 +252,9 @@ class RenderPageTest extends TestCase
 
         $context = $this->createMock(GraphQLContext::class);
         $context->method('request')->willReturn($request);
+        if ($user !== null) {
+            $context->method('user')->willReturn($user);
+        }
 
         return $context;
     }
@@ -2748,6 +2751,8 @@ class RenderPageTest extends TestCase
         $this->directoryProfile('supplier', 'Отозванный участник', role: Role::Client);
         $this->directoryProfile('designer', 'Дизайнер');
         $this->directoryProfile('manufacturer', 'Заявка на рассмотрении', status: 'pending');
+        $viewer = $this->b2bViewer(Role::Partner);
+        $this->actingAs($viewer, 'api');
 
         $list = 'query($type: PartnerCompanyType) {
             partnerCompanies(type: $type) { items { path name description city logoUrl } page lastPage }
@@ -2771,7 +2776,9 @@ class RenderPageTest extends TestCase
                 ->assertJsonMissingPath('data.renderPage.page.componentsData.0.data.company.logoKey')
                 ->assertJsonMissingPath('data.renderPage.page.componentsData.0.data.company.inn')
                 ->assertJsonMissingPath('data.renderPage.page.componentsData.0.data.company.comment');
-            $this->assertContains($path, app(PublicSitePages::class)->paths($site));
+            // Каталог закрыт ролями: в sitemap его адресов нет даже при открытом доступе.
+            $this->assertNotContains($path, app(PublicSitePages::class)->paths($site));
+            $this->assertNotContains('/b2b', app(PublicSitePages::class)->paths($site));
         }
 
         $otherHeaders = ['X-Forwarded-Host' => $otherTemplate->domain];
@@ -2782,7 +2789,7 @@ class RenderPageTest extends TestCase
         $this->assertNotContains($path, app(PublicSitePages::class)->paths($otherTemplate));
 
         $search = app(SearchSite::class);
-        $context = $this->createContext(['X-Forwarded-Host' => $first->domain]);
+        $context = $this->createContext(['X-Forwarded-Host' => $first->domain], $viewer);
         $info = $this->createResolveInfo();
         $this->assertSame($path, $search(null, ['query' => 'Альфа'], $context, $info)['items'][0]['url']);
         $company->forceFill(['directory_published_at' => null])->save();
@@ -2792,9 +2799,58 @@ class RenderPageTest extends TestCase
             ['X-Forwarded-Host' => $first->domain])->assertJsonPath('errors.0.extensions.code', 'PAGE_NOT_FOUND');
     }
 
+    public function test_b2b_catalog_is_open_only_to_staff_partners_and_curators(): void
+    {
+        $site = $this->createLicense(['template_id' => 1]);
+        $company = $this->directoryProfile('manufacturer', 'Альфа Фасады');
+        $path = '/b2b/'.$company->id;
+        $headers = ['X-Forwarded-Host' => $site->domain];
+        $list = '{ partnerCompanies { items { name } } }';
+        $detail = 'query($slug: String!) { renderPage(slug: $slug) { page { componentsData } } }';
+        $search = app(SearchSite::class);
+        $info = $this->createResolveInfo();
+
+        $denied = function (?User $user) use ($headers, $list, $detail, $path, $search, $info): void {
+            $label = $user?->role->value ?? 'guest';
+            $this->postJson('/graphql', ['query' => $list], $headers)
+                ->assertJsonPath('errors.0.extensions.code', 'B2B_ACCESS_DENIED')
+                ->assertJsonMissingPath('data.partnerCompanies.items');
+            // Отказ одинаков для существующей и выдуманной компании — перебором
+            // гость не узнает, кто есть в каталоге.
+            foreach (['/b2b', $path, '/b2b/01arz3ndektsv4rrffq69g5fav'] as $slug) {
+                $this->postJson('/graphql', ['query' => $detail, 'variables' => ['slug' => $slug]], $headers)
+                    ->assertJsonPath('errors.0.extensions.code', 'B2B_ACCESS_DENIED');
+            }
+            $context = $this->createContext($headers, $user);
+            $this->assertSame(0, $search(null, ['query' => 'Альфа'], $context, $info)['total'], $label);
+        };
+
+        $denied(null);
+        foreach ([Role::Client, Role::Student] as $role) {
+            $user = $this->b2bViewer($role);
+            $this->actingAs($user, 'api');
+            $denied($user);
+        }
+
+        foreach ([Role::Superadmin, Role::Admin, Role::Manager, Role::Partner, Role::Curator] as $role) {
+            $user = $this->b2bViewer($role);
+            $this->actingAs($user, 'api');
+            $this->postJson('/graphql', ['query' => $list], $headers)
+                ->assertJsonMissingPath('errors')
+                ->assertJsonPath('data.partnerCompanies.items.0.name', 'Альфа Фасады');
+            foreach (['/b2b', $path] as $slug) {
+                $this->postJson('/graphql', ['query' => $detail, 'variables' => ['slug' => $slug]], $headers)
+                    ->assertJsonMissingPath('errors');
+            }
+            $context = $this->createContext($headers, $user);
+            $this->assertSame($path, $search(null, ['query' => 'Альфа'], $context, $info)['items'][0]['url'], $role->value);
+        }
+    }
+
     public function test_b2b_directory_paginates_after_applying_the_filter(): void
     {
         $site = $this->createLicense(['template_id' => 1]);
+        $this->actingAs($this->b2bViewer(Role::Manager), 'api');
         for ($number = 1; $number <= 25; $number++) {
             $this->directoryProfile('supplier', sprintf('Поставщик %02d', $number));
         }
@@ -2817,6 +2873,14 @@ class RenderPageTest extends TestCase
             ->assertJsonCount(9, 'data.partnerCompanies.items')
             ->assertJsonPath('data.partnerCompanies.items.0.name', 'Поставщик 10')
             ->assertJsonPath('data.partnerCompanies.items.8.name', 'Поставщик 18');
+    }
+
+    private function b2bViewer(Role $role): User
+    {
+        $user = User::create(['name' => 'Зритель каталога', 'email' => Str::uuid().'@example.com', 'password' => 'unused']);
+        $user->forceFill(['role' => $role])->save();
+
+        return $user;
     }
 
     private function directoryProfile(string $type, string $name, bool $published = true, Role $role = Role::Partner, string $status = 'approved'): \App\Models\PartnerProfile

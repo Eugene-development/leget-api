@@ -38,6 +38,10 @@ return [
         'PromoOffer' => 2,
         'Stage' => 2,
         'Text' => 3,
+        'UniversityJournal' => 2,
+        'UniversityProgram' => 2,
+        'UniversityApproach' => 2,
+        'UniversityHero' => 2,
     ],
 
     // Ключ «страница:тип» переопределяет число только на данной странице.

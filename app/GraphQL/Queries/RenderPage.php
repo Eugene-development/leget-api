@@ -14,6 +14,7 @@ use App\Models\Page;
 use App\Models\PageComponent;
 use App\Models\Rubric;
 use App\Services\ApplianceBrands;
+use App\Services\B2BAccess;
 use App\Services\BrandTags;
 use App\Services\CatalogVisibility;
 use App\Services\PartnerDirectory;
@@ -74,6 +75,7 @@ final class RenderPage
             if ((int) $license->template_id !== 1) {
                 throw new GraphQLException('Page not found', 'PAGE_NOT_FOUND');
             }
+            app(B2BAccess::class)->authorize($context->user());
             if ($slug !== '/b2b') {
                 $directory = app(PartnerDirectory::class);
                 $profile = preg_match('~^/b2b/([0-7][0-9a-hjkmnp-tv-z]{25})$~D', $slug, $matches)

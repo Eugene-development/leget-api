@@ -6,6 +6,7 @@ namespace App\GraphQL\Queries;
 
 use App\Exceptions\GraphQLException;
 use App\Models\License;
+use App\Services\B2BAccess;
 use App\Services\CatalogVisibility;
 use App\Services\SiteSearch;
 use GraphQL\Type\Definition\ResolveInfo;
@@ -35,7 +36,7 @@ final class SearchSite
         }
         RateLimiter::hit($rateKey, 60);
 
-        $key = 'site-search:v5:'.$license->id.app(CatalogVisibility::class)->cacheSuffix($license);
+        $key = 'site-search:v6:'.$license->id.app(CatalogVisibility::class)->cacheSuffix($license);
         try {
             $cache = Cache::tags(['license:'.$license->id]);
         } catch (\BadMethodCallException) {
@@ -43,6 +44,9 @@ final class SearchSite
         }
         $documents = $cache->remember($key, 60, fn () => $this->search->documents($license, false));
 
-        return SiteSearch::search([...$documents, ...$this->search->companyDocuments($license)], $query, $args['offset'] ?? 0);
+        // Компании каталога B2B ищутся только тем, кому каталог открыт.
+        $companies = app(B2BAccess::class)->allows($context->user()) ? $this->search->companyDocuments($license) : [];
+
+        return SiteSearch::search([...$documents, ...$companies], $query, $args['offset'] ?? 0);
     }
 }

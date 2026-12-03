@@ -97,7 +97,8 @@ final class SiteSearch
     public static function publicPath(string $path): bool
     {
         return str_starts_with($path, '/') && ! preg_match('~[{}?#\\\\\x00-\x20]|^//~u', $path)
-            && ! preg_match('~^/(?:404|favorites|cabinet|admin|_ds|site-settings|goals)(?:/|$)~', $path);
+            // b2b закрыт ролями (B2BAccess): в sitemap и общий индекс поиска не идёт.
+            && ! preg_match('~^/(?:404|favorites|cabinet|admin|_ds|site-settings|goals|b2b)(?:/|$)~', $path);
     }
 
     /** Only named text fields are public search material. URLs, metadata and addresses in project forms are excluded. */

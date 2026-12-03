@@ -6,6 +6,7 @@ namespace App\GraphQL\Queries;
 
 use App\Exceptions\GraphQLException;
 use App\Models\License;
+use App\Services\B2BAccess;
 use App\Services\PartnerDirectory;
 use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
 
@@ -18,6 +19,7 @@ final class PartnerCompanies
         if (! $license || ! $license->is_active || $license->status === 'suspended' || (int) $license->template_id !== 1) {
             throw new GraphQLException('Page not found', 'PAGE_NOT_FOUND');
         }
+        app(B2BAccess::class)->authorize($context->user());
 
         $directory = app(PartnerDirectory::class);
         $rows = $directory->published()
