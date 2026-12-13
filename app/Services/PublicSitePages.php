@@ -39,7 +39,7 @@ final class PublicSitePages
         $sources = array_fill_keys(array_keys($definitions), []);
         $categories = Category::where('is_active', true)
             ->whereHas('rubric', fn ($q) => $q->where('is_active', true))
-            ->with(['rubric', 'brands' => fn ($q) => $q->where('is_active', true)])->get()
+            ->with(['rubric', 'brands' => fn ($q) => $q->visibleOnSite($license)])->get()
             ->filter(fn ($category) => ! isset(ApplianceBrands::RUBRICS[$category->rubric->slug]) && $this->visibility->enabled($category, $license));
         foreach (array_keys(ApplianceBrands::RUBRICS) as $rubric) {
             foreach (app(ApplianceBrands::class)->entries($license, $rubric) as $entry) {

@@ -47,6 +47,7 @@ class UniversityAdminTest extends TestCase
         $path = '/admin/university/courses/'.$data['slug'];
         $created = $this->postJson('/admin/university/courses', $data)->assertCreated()->assertJsonPath('item.status', 'draft')->json('item');
         $published = $this->postJson($path.'/publish', ['updated_at' => $created['updated_at']])->assertOk()->json('item');
+        $this->assertSame($data['curriculum']['lessons'][2]['sections'][2]['diagram'], $published['curriculum']['lessons'][2]['sections'][2]['diagram']);
         DB::table('university_attempts')->insert(['user_id' => $admin->id, 'course_slug' => $data['slug'], 'assessment' => 'lesson-1', 'request_key' => (string) Str::uuid(), 'payload_hash' => str_repeat('a', 64), 'answers' => '{}', 'score' => 100, 'passed' => true, 'created_at' => now()]);
         $changed = $published;
         $changed['curriculum']['lessons'][0]['title'] = 'Другой урок';
@@ -65,6 +66,8 @@ class UniversityAdminTest extends TestCase
         $data['curriculum']['lessons'][0]['questions'][0]['correct'] = 9;
         $this->postJson('/admin/university/courses', $data)->assertUnprocessable();
         $data = $this->course();
+        $data['curriculum']['lessons'][2]['sections'][2]['diagram'] = [[['nested']]];
+        $this->postJson('/admin/university/courses', $data)->assertUnprocessable();
         $data['curriculum'] = ['lessons' => [], 'exam' => []];
         $row = $this->postJson('/admin/university/courses', $data)->assertCreated()->json('item');
         $this->postJson('/admin/university/courses/'.$row['slug'].'/publish', ['updated_at' => $row['updated_at']])->assertUnprocessable();

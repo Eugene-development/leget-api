@@ -61,6 +61,7 @@ final class ToggleCategoryTest extends TestCase
             $table->softDeletes();
         });
         (require base_path('../leget-db/database/migrations/2026_08_30_000001_create_catalog_brands_table.php'))->up();
+        (require base_path('../leget-db/database/migrations/2026_12_12_000001_add_license_to_catalog_brands.php'))->up();
         (require base_path('../leget-db/database/migrations/2026_09_14_120000_create_project_tags_tables.php'))->up();
         (require base_path('../leget-db/database/migrations/2026_09_17_180000_create_appliance_brands_table.php'))->up();
         (require base_path('../leget-db/database/migrations/2026_09_17_190000_add_rubric_to_site_brands.php'))->up();

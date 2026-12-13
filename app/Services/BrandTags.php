@@ -50,7 +50,7 @@ final class BrandTags
         $tag->forceFill(['target_type' => $type, 'target_id' => $brand->id]);
         $tag->forceFill(['tag_group_id' => TagGroup::where('slug', $group)->sole()->id,
             'name' => Str::squish($brand->value), 'normalized_name' => Str::lower(Str::squish($brand->value)),
-            'license_id' => $brand instanceof ApplianceBrand ? $brand->license_id : null]);
+            'license_id' => $brand instanceof Category ? null : $brand->license_id]);
         $tag->save();
         self::changed();
     }

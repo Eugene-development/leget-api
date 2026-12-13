@@ -27,3 +27,8 @@ enum BrandRubric {
     WINDOWS @enum(value: "okna")
     DOORS @enum(value: "dveri")
 }
+
+extend type Mutation {
+    createCountertopBrand(licenseId: ID!, materialIds: [ID!]!, value: String!, description: String, logo: String): [ID!]!
+        @guard @field(resolver: "App\\GraphQL\\Mutations\\CreateCountertopBrand")
+}

@@ -183,6 +183,7 @@ class RenderPageTest extends TestCase
             $table->unique(['category_id', 'slug']);
         });
 
+        (require base_path('../leget-db/database/migrations/2026_12_12_000001_add_license_to_catalog_brands.php'))->up();
         if (! Schema::hasTable('mebel_projects')) {
             Schema::create('mebel_projects', function (Blueprint $table) {
                 $table->ulid('id')->primary();
@@ -519,6 +520,53 @@ class RenderPageTest extends TestCase
         }
         $override->delete();
         $this->assertNull(app(BrandTags::class)->present(collect([$tag]), $license)->first()['href']);
+    }
+
+    public function test_countertop_brand_creation_is_atomic_scoped_and_refreshes_the_directory(): void
+    {
+        config(['lighthouse.schema_cache.enable' => false]);
+        $site = $this->createLicense(['template_id' => 1]);
+        $other = $this->createLicense(['template_id' => 1, 'domain' => 'other.example.com']);
+        $rubric = Rubric::create(['key' => (string) Str::ulid(), 'slug' => 'stoleshnica', 'value' => 'Столешницы']);
+        $ids = [];
+        foreach (['quartz', 'wood', 'ceramic'] as $slug) {
+            $ids[] = Category::create(['key' => (string) Str::ulid(), 'rubric_id' => $rubric->id, 'slug' => $slug, 'value' => $slug, 'is_enabled' => true])->id;
+        }
+        $render = fn ($license, $path) => collect(($this->resolver)(null, ['slug' => $path], $this->brandContext($license), $this->createResolveInfo())['page']['componentsData']);
+        $this->assertEmpty($render($site, '/stoleshnica')->firstWhere('type', 'StoleshnicaBrands')['data']['brands']);
+        $query = 'mutation($license: ID!, $ids: [ID!]!, $name: String!, $logo: String) { createCountertopBrand(licenseId: $license, materialIds: $ids, value: $name, logo: $logo) }';
+        $send = fn ($license, $ids, $name, $logo = null) => $this->postJson('/graphql', ['query' => $query, 'variables' => compact('license', 'ids', 'name', 'logo')])->assertOk();
+        $this->actingAs($site->user, 'api');
+        $send($other->id, [$ids[0]], 'Brand')->assertJsonStructure(['errors']);
+        $send($site->id, [$ids[0], (string) Str::ulid()], 'Brand')->assertJsonStructure(['errors']);
+        $send($site->id, [$ids[0]], '   ')->assertJsonStructure(['errors']);
+        $send($site->id, [$ids[0]], 'Brand', $this->brandLogo($other))->assertJsonStructure(['errors']);
+        $logo = $this->brandLogo($site);
+        $send($site->id, [$ids[0]], 'Brand', str_replace('.png', '.webp', $logo))->assertJsonStructure(['errors']);
+        $this->assertDatabaseCount('catalog_brands', 0);
+        $send($site->id, [$ids[1], $ids[2]], '  Brand  ', $logo)->assertJsonMissingPath('errors')->assertJsonCount(2, 'data.createCountertopBrand');
+        $send($site->id, [$ids[0], $ids[1]], 'brand')->assertJsonStructure(['errors']);
+        $this->assertDatabaseCount('catalog_brands', 2);
+        $this->assertDatabaseCount('tags', 2);
+        $components = $render($site, '/stoleshnica');
+        $cards = $components->firstWhere('type', 'StoleshnicaBrands')['data']['brands'];
+        $this->assertCount(2, $cards);
+        $this->assertEqualsCanonicalizing($cards, collect($components->firstWhere('type', 'StoleshnicaSidebar')['data']['categories'])->pluck('brands')->collapse()->all());
+        $this->assertEmpty($render($other, '/stoleshnica')->firstWhere('type', 'StoleshnicaBrands')['data']['brands']);
+        $this->assertEmpty(app(BrandTags::class)->present(Tag::all(), $other));
+        $this->assertEqualsCanonicalizing(array_column($cards, 'href'), app(BrandTags::class)->present(Tag::all(), $site)->pluck('href')->all());
+        foreach ($cards as $card) {
+            $this->assertDatabaseHas('tags', ['target_type' => 'catalog_brand', 'target_id' => $card['id'], 'license_id' => $site->id]);
+            $this->assertSame($logo, $card['logo']);
+            $hero = $render($site, $card['href'])->firstWhere('type', 'StoleshnicaBrandHero')['data'];
+            $this->assertSame('Brand', $hero['title']);
+            $this->assertSame($logo, $hero['logo']);
+            $this->assertNotContains($card['href'], app(\App\Services\PublicSitePages::class)->paths($other));
+        }
+        $send($site->id, [$ids[0]], 'Без логотипа')->assertJsonMissingPath('errors');
+        $this->assertDatabaseHas('catalog_brands', ['category_id' => $ids[0], 'logo' => null]);
+        $this->expectException(GraphQLException::class);
+        $render($other, $cards[0]['href']);
     }
 
     public function test_same_countertop_brand_name_can_link_to_different_materials(): void

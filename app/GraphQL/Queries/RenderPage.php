@@ -148,7 +148,7 @@ final class RenderPage
                 $material = $entry;
                 if (count($segments) === 3) {
                     $brand = CatalogBrand::where('category_id', $material->id)
-                        ->where('slug', $segments[2])->where('is_active', true)->first();
+                        ->where('slug', $segments[2])->visibleOnSite($license)->first();
                     if (! $brand) {
                         throw new GraphQLException('Page not found', 'PAGE_NOT_FOUND');
                     }
@@ -290,6 +290,7 @@ final class RenderPage
                     'title' => $brand?->value ?? $material->value,
                     'description' => $brand?->description ?? $material->description,
                 ], fn ($value, $key) => ! array_key_exists($key, $saved) && $value !== null && $value !== '', ARRAY_FILTER_USE_BOTH), [
+                    'logo' => $brand?->logo,
                     'materialTitle' => $material->value,
                     'materialSlug' => $material->slug,
                     'brandSlug' => $brand?->slug,
@@ -735,7 +736,7 @@ final class RenderPage
         return Category::where('rubric_id', $rubric->id)
             ->where('is_active', true)
             ->when($rubricSlug === 'stoleshnica', fn ($query) => $query->with([
-                'brands' => fn ($brands) => $brands->where('is_active', true),
+                'brands' => fn ($brands) => $brands->visibleOnSite($license),
             ]))
             ->orderBy('sort_order')
             ->get()
