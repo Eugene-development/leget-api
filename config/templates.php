@@ -1860,7 +1860,7 @@ return [
                 ['type' => 'DesignersBenefits', 'defaults' => ['label' => 'Что вы получаете', 'heading' => 'Преимущества партнёрства']],
                 ['type' => 'DesignersTracks',   'defaults' => ['label' => 'Выберите формат', 'heading' => 'Программы сотрудничества']],
                 ['type' => 'DesignersSteps',    'defaults' => ['label' => 'Просто и быстро', 'heading' => 'Как стать партнёром']],
-                ['type' => 'DesignersForm',     'defaults' => ['label' => 'Начните сегодня', 'heading' => 'Оставьте заявку — мы позвоним первыми', 'description' => 'Расскажите о себе, и мы предложим наиболее подходящие условия сотрудничества.', 'email' => 'info@mysite.com', 'phone' => '+7 000 000-00-00']],
+                ['type' => 'DesignersForm',     'defaults' => ['label' => 'Начните сегодня', 'heading' => 'Оставьте заявку — мы позвоним первыми', 'description' => 'Расскажите о себе, и мы предложим наиболее подходящие условия сотрудничества.']],
             ],
             '/yandex-direct' => [
                 ['type' => 'Hero',        'defaults' => ['badge' => 'Специальное предложение', 'title' => 'Мебель на заказ по вашим размерам', 'subtitle' => 'Кухни, шкафы, гардеробные — от замера до установки за 14 дней. Рассрочка 0% и бесплатный дизайн-проект', 'primaryButton' => 'Рассчитать стоимость', 'primaryHref' => '/contact', 'secondaryButton' => 'Позвонить', 'secondaryHref' => 'tel:+70000000000']],

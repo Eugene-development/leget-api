@@ -516,6 +516,12 @@ final class RenderPage
                 };
                 $component->data = array_merge($component->data ?? [], $projectData);
             }
+            if ($component->type === 'StylesGrid') {
+                $component = clone $component;
+                $component->data = array_merge($component->data ?? [], [
+                    '_heroLogoUrl' => $this->getHomeHeroLogoUrl($license),
+                ]);
+            }
 
             return $component;
         });
@@ -645,6 +651,36 @@ final class RenderPage
             'primary' => $this->getActionCardsForType($page, 'ActionsCards'),
             'extra' => $this->getActionCardsForType($page, 'ActionsCardsExtra'),
         ];
+    }
+
+    /**
+     * Логотип из главного Hero (2.1.1.1) текущей лицензии для водяного знака
+     * при скачивании изображений в StylesGrid (2.4.2.1), с фолбэком на шапку/подвал.
+     */
+    private function getHomeHeroLogoUrl(License $license): ?string
+    {
+        $homePage = Page::where('license_id', $license->id)
+            ->where('slug', '/')
+            ->first();
+
+        if ($homePage) {
+            $hero = PageComponent::where('page_id', $homePage->id)
+                ->where('type', 'Hero')
+                ->first();
+            $heroLogo = is_array($hero?->data) ? trim((string) ($hero->data['logoUrl'] ?? '')) : '';
+            if ($heroLogo !== '') {
+                return $heroLogo;
+            }
+        }
+
+        $headerLogo = is_array($license->header_data) ? trim((string) ($license->header_data['logoUrl'] ?? '')) : '';
+        if ($headerLogo !== '') {
+            return $headerLogo;
+        }
+
+        $footerLogo = is_array($license->footer_data) ? trim((string) ($license->footer_data['logoUrl'] ?? '')) : '';
+
+        return $footerLogo !== '' ? $footerLogo : null;
     }
 
     private function getActionCardsForType(Page $page, string $type): ?array
