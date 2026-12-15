@@ -1616,7 +1616,7 @@ return [
                     ],
                 ],
                 ['type' => 'Styles',     'defaults' => ['label' => 'Коллекции', 'heading' => 'Найдите свой стиль', 'allLinkText' => 'Все стили', 'allLink' => '/styles']],
-                ['type' => 'Video',      'defaults' => ['src' => 'https://storage.yandexcloud.net/leget-main/templates/promo-2/zov.mp4']],
+                ['type' => 'Video',      'defaults' => ['label' => 'Производство', 'heading' => 'Как создаётся наша мебель', 'src' => 'https://storage.yandexcloud.net/leget-main/templates/promo-2/zov.mp4']],
                 ['type' => 'Advantages', 'defaults' => ['label' => 'Преимущества', 'heading' => 'Почему выбирают нас', 'description' => 'Мы объединяем многолетний опыт, передовые технологии и внимание к деталям для создания мебели, которая превосходит ожидания.']],
                 ['type' => 'Details',    'defaults' => ['label' => 'Мебельная фабрика', 'heading' => 'Мебель для жизни', 'description' => 'Мебель — это сочетание безупречного дизайна, функциональности и долговечности. Мы используем только качественные материалы и фурнитуру от ведущих мировых производителей.']],
                 ['type' => 'CTA',        'defaults' => ['label' => 'Начните сейчас', 'heading' => 'Создадим кухню вашей мечты', 'description' => 'Запишитесь на бесплатную консультацию. Наш дизайнер поможет подобрать идеальное решение для вашего пространства.', 'buttonText' => 'Бесплатная консультация', 'buttonLink' => '/contact']],
@@ -1648,7 +1648,7 @@ return [
             '/styles' => [
                 ['type' => 'Hero',       'defaults' => ['label' => 'Коллекции', 'heading' => 'Стили кухонь', 'description' => 'Откройте для себя наше портфолио. От строгой классики до минимализма — найдите идеальное решение, отражающее ваш индивидуальный вкус.', 'image' => 'https://storage.yandexcloud.net/leget-main/templates/promo-2/styles-hero-20261105.webp']],
                 ['type' => 'StylesGrid', 'defaults' => []],
-                ['type' => 'StylesCTA',  'defaults' => ['heading' => 'Поможем с выбором', 'description' => 'Запишитесь на встречу с нашим дизайнером. Мы подберем идеальный стиль, материалы и фурнитуру, учитывая архитектуру вашего пространства.', 'ctaText' => 'Записаться в салон', 'ctaLink' => '/contact']],
+                ['type' => 'StylesCTA',  'defaults' => ['heading' => 'Ваша кухня в выбранном стиле', 'description' => 'Выберите стиль и расскажите, какой вы видите свою кухню. Мы уточним детали по телефону и пришлём рендер на электронную почту.', 'ctaText' => 'Заказать рендер кухни', 'ctaLink' => '/contact']],
             ],
             '/facades' => [
                 ['type' => 'Hero',           'defaults' => ['label' => 'Материалы', 'title' => 'Фасад это лицо вашей мебели', 'description' => 'Фасады задают характер вашего домашнего интерьера. От натурального массива до технологичного акрила: мы предлагаем материалы, которые сочетают в себе безупречную эстетику, функциональность и долговечность.', 'image' => 'https://storage.yandexcloud.net/leget-main/templates/promo-2/actions-furniture-fronts.webp']],
@@ -1763,7 +1763,7 @@ return [
                 ['type' => 'FacadesCTA',     'defaults' => ['eyebrow' => 'Образцы', 'heading' => 'Посмотрите вживую', 'description' => 'Посетите салон фабрики, чтобы прикоснуться к образцам.', 'ctaText' => 'Запись в салон', 'ctaLink' => '/contact']],
             ],
             '/furniture' => [
-                ['type' => 'Hero',           'defaults' => ['label' => 'Функциональность', 'title' => 'Безупречное движение', 'description' => 'Мебель премиум-класса требует фурнитуры соответствующего уровня. Мы предлагаем решения от ведущих европейских брендов, которые сделают каждое движение фасада или ящика плавным и комфортным.', 'image' => 'https://storage.yandexcloud.net/leget-main/templates/promo-2/furniture-hero-20261105.webp']],
+                ['type' => 'Hero',           'defaults' => ['label' => 'Функциональность', 'title' => 'Безупречное движение', 'description' => 'Мебель премиум-класса требует фурнитуры соответствующего уровня. Мы предлагаем решения от ведущих европейских брендов, которые сделают каждое движение фасада или ящика плавным и комфортным.', 'image' => 'https://storage.yandexcloud.net/leget-main/templates/promo-2/furniture-hero-blum-plate-20261215.webp']],
                 ['type' => 'FurnitureIntro', 'defaults' => ['eyebrow' => 'Качество в деталях', 'heading' => 'Надежность, которую вы чувствуете каждый день', 'description' => 'Фурнитура — это невидимое сердце любой мебели. От нее зависит, насколько плавно будут открываться дверцы, как тихо будут закрываться ящики и сколько лет мебель прослужит без единого скрипа.']],
                 ['type' => 'BrandsSection',  'defaults' => []],
                 ['type' => 'FurnitureCTA',   'defaults' => ['eyebrow' => 'Консультация', 'heading' => 'Поможем выбрать лучшую систему для вашей мебели', 'ctaText' => 'Записаться в салон', 'ctaLink' => '/contact']],
@@ -1845,7 +1845,7 @@ return [
                 ['type' => 'WardrobesCTA',     'defaults' => ['heading' => 'Закажите расчет стоимости', 'ctaText' => 'Запись в салон', 'ctaLink' => '/contact']],
             ],
             '/showrooms' => [
-                ['type' => 'Hero',         'defaults' => ['label' => 'Где купить', 'title' => 'Наши салоны', 'description' => 'Посетите один из наших фирменных салонов. Оцените качество материалов вживую.', 'ctaText' => 'Адреса салонов', 'ctaLink' => '#network-section', 'image' => 'https://storage.yandexcloud.net/leget-main/templates/promo-2/showrooms-hero-20261105.webp']],
+                ['type' => 'Hero',         'defaults' => ['label' => 'Где купить', 'title' => 'Наши салоны', 'description' => 'Посетите один из наших фирменных салонов. Оцените качество материалов вживую.', 'ctaText' => 'Адреса салонов', 'ctaLink' => '#network-section', 'image' => 'https://storage.yandexcloud.net/leget-main/templates/promo-2/showrooms-zov-centered-20261215.webp']],
                 ['type' => 'ShowroomsMap', 'defaults' => []],
                 ['type' => 'ShowroomsCTA', 'defaults' => ['heading' => 'Нет времени на поездку в салон?', 'description' => 'Закажите выезд дизайнера на дом абсолютно бесплатно.', 'ctaText' => 'Вызвать дизайнера', 'ctaLink' => '/contact']],
             ],

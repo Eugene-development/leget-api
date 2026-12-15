@@ -57,6 +57,8 @@ return [
     // Hero встречается и на других страницах Promo-2, где остаётся v1.
     2 => [
         '/:Hero' => 2,
+        '/:Styles' => 2,
+        '/:Advantages' => 2,
         '/actions:Hero' => 4,
         '/facades:FacadesCatalog' => 4,
         '/equipment:EquipmentHero' => 3,
