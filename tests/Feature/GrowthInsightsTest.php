@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Models\User;
 use App\Services\Crm\CrmDefaults;
 use App\Services\Growth\AutomationService;
+use App\Services\Growth\LeadEvents;
 use App\Services\Growth\OfflineConversionService;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
@@ -23,7 +24,7 @@ class GrowthInsightsTest extends TestCase
 
     private User $manager;
 
-    private string $site;
+    protected string $site;
 
     private string $other;
 
@@ -262,6 +263,217 @@ class GrowthInsightsTest extends TestCase
         return $row;
     }
 
+    public function test_leadid_once_late_binding_version_and_delivery(): void
+    {
+        (require base_path('../leget-db/database/migrations/2026_12_15_200000_lead_id.php'))->up();
+        $id = $this->request($this->site, null, ['channel' => 'call']);
+        $path = $this->path("lead/$id");
+        $this->postJson($this->path('lead/config'), ['counter_id' => '123', 'oauth_token' => 'test', 'mode' => 'live', 'version' => 0, 'criteria' => 'Подтверждена потребность', 'timezone' => 'Europe/Moscow', 'managers' => true, 'show_code' => true, 'goals' => ['lead_qualified' => ['target' => 'qualified_lead', 'export' => true]], 'request_key' => Str::uuid()->toString()])->assertOk();
+        $this->assertDatabaseCount('growth_metrika_deliveries', 0);
+        $body = ['request_key' => (string) Str::uuid(), 'version' => 0, 'state' => 'qualified', 'stages' => []];
+        $this->postJson($path, $body)->assertOk();
+        $this->postJson($path, $body)->assertOk();
+        $this->postJson($path, ['request_key' => (string) Str::uuid()] + $body)->assertConflict();
+        $this->assertDatabaseCount('lead_events', 1);
+        $time = now()->timestamp;
+        $visit = (string) Str::ulid();
+        DB::table('lead_visits')->insert(['id' => $visit, 'license_id' => $this->site, 'counter_id' => '123', 'code' => '048729', 'visitor' => str_repeat('x', 64), 'entry' => '/', 'yclid' => '12345678901234567890', 'created_at' => now()->subMinute(), 'expires_at' => now()->addDays(20)]);
+        $this->travel(3)->minutes();
+        $this->postJson($this->path('lead/lookup'), ['code' => '048 729'])->assertOk()->assertJsonPath('id', $visit);
+        $this->postJson($path, ['request_key' => (string) Str::uuid(), 'version' => 1, 'visit_id' => $visit, 'code' => '048729'] + $body)->assertOk();
+        $this->assertDatabaseCount('growth_metrika_deliveries', 1);
+        $row = DB::table('growth_metrika_deliveries')->first();
+        $service = app(OfflineConversionService::class);
+        $this->assertStringContainsString("12345678901234567890,qualified_lead,$time", $service->csv($row));
+        Http::fakeSequence()->push(['uploading' => ['id' => 77, 'status' => 'UPLOADED']])->push(['uploading' => ['id' => 77, 'status' => 'PROCESSED']]);
+        $service->deliver();
+        $this->travel(12)->minutes();
+        $service->deliver();
+        Http::assertSentCount(2);
+        $this->assertDatabaseHas('growth_metrika_deliveries', ['status' => 'delivered', 'upload_id' => '77']);
+        $this->getJson($this->path('metrika'))->assertOk()
+            ->assertJsonPath('deliveries.0.request_id', $id)
+            ->assertJsonMissingPath('deliveries.0.payload');
+        $this->actingAs($this->manager, 'api')->getJson($this->path("lead/$id", $this->other))->assertForbidden();
+    }
+
+    private function leadFixture(string $mode = 'live'): array
+    {
+        (require base_path('../leget-db/database/migrations/2026_12_15_200000_lead_id.php'))->up();
+        $config = ['counter_id' => '123', 'oauth_token' => 'fixture', 'mode' => $mode, 'version' => 0, 'criteria' => 'Подтверждена потребность', 'timezone' => 'Asia/Vladivostok', 'managers' => true, 'show_code' => true, 'goals' => ['lead_qualified' => ['target' => 'qualified_lead', 'export' => true], 'contact_established' => ['target' => 'contact', 'export' => false], 'proposal_sent' => ['target' => 'offer', 'export' => true]], 'request_key' => (string) Str::uuid()];
+        $this->postJson($this->path('lead/config'), $config)->assertOk();
+        $visit = (string) Str::ulid();
+        DB::table('lead_visits')->insert(['id' => $visit, 'license_id' => $this->site, 'counter_id' => '123', 'code' => '048729', 'visitor' => str_repeat('x', 64), 'entry' => '/', 'client_id' => '12345678901234567890', 'created_at' => now()->subMinute(), 'expires_at' => now()->addDays(20)]);
+        $id = $this->request($this->site, null);
+        DB::table('lead_cards')->insert(['id' => $id, 'license_id' => $this->site, 'root_id' => $id, 'visit_id' => $visit]);
+
+        return [$id, $visit, $config];
+    }
+
+    private function qualify(string $id, int $version = 0, array $options = [])
+    {
+        return $this->postJson($this->path('lead/'.$id), $options + ['state' => 'qualified', 'version' => $version, 'stages' => [], 'request_key' => (string) Str::uuid()]);
+    }
+
+    public function test_leadid_dry_run_and_local_stages_do_not_leak_into_live(): void
+    {
+        [$id,$visit,$config] = $this->leadFixture('dry_run');
+        $this->qualify($id, 0, ['stages' => ['contact_established', 'proposal_sent']])->assertOk();
+        $this->assertDatabaseCount('lead_events', 3);
+        $this->assertDatabaseCount('growth_metrika_deliveries', 2);
+        $this->assertDatabaseHas('growth_metrika_deliveries', ['goal' => 'offer', 'status' => 'dry_run']);
+        $this->postJson($this->path('lead/config'), ['version' => 1, 'mode' => 'live', 'request_key' => (string) Str::uuid()] + $config)->assertOk();
+        $this->artisan('growth:metrika')->assertSuccessful();
+        Http::assertNothingSent();
+        $this->getJson($this->path('lead?filter=errors'))->assertOk()->assertJsonPath('items.total', 0);
+    }
+
+    public function test_leadid_reject_cancel_resume_and_uncertain_correction(): void
+    {
+        [$id,$visit,$config] = $this->leadFixture();
+        $this->qualify($id, 0, ['state' => 'rejected'])->assertUnprocessable();
+        $this->qualify($id, 0, ['state' => 'unchecked', 'comment' => 'Недозвон'])->assertOk();
+        $this->qualify($id, 1, ['state' => 'rejected', 'reason' => 'spam'])->assertOk();
+        $this->assertDatabaseCount('lead_events', 0);
+        $this->qualify($id, 2, ['correction' => 'Проверен'])->assertOk();
+        $this->postJson($this->path('lead/config'), ['counter_id' => '124', 'version' => 1, 'request_key' => (string) Str::uuid()] + $config)->assertConflict();
+        $this->qualify($id, 3, ['state' => 'unchecked', 'correction' => 'Ошибка'])->assertOk();
+        $this->assertDatabaseHas('growth_metrika_deliveries', ['status' => 'cancelled']);
+        $this->qualify($id, 4, ['correction' => 'Подтверждено'])->assertOk();
+        Http::fake(function () use ($id) {
+            $this->qualify($id, 5, ['state' => 'rejected', 'reason' => 'invalid', 'correction' => 'Ошибка'])->assertOk();
+
+            return Http::response(['uploading' => ['id' => 71, 'status' => 'UPLOADED']]);
+        });
+        $this->travel(2)->seconds();
+        app(OfflineConversionService::class)->deliver();
+        $this->assertDatabaseHas('growth_metrika_deliveries', ['status' => 'uncertain', 'upload_id' => '71']);
+        $this->qualify($id, 6, ['correction' => 'Повторный разговор'])->assertOk();
+        app(OfflineConversionService::class)->deliver();
+        $this->assertDatabaseCount('growth_metrika_deliveries', 1);
+        Http::assertSentCount(1);
+    }
+
+    public function test_leadid_expired_future_foreign_visits_and_duplicate(): void
+    {
+        [$id,$visit] = $this->leadFixture();
+        $second = $this->request($this->site, null, ['channel' => 'call']);
+        $this->qualify($second)->assertOk();
+        $this->postJson($this->path('lead/lookup', $this->other), ['code' => '048729'])->assertNotFound();
+        DB::table('lead_visits')->update(['created_at' => now()->addMinute()]);
+        $this->qualify($second, 1, ['visit_id' => $visit, 'code' => '048729'])->assertUnprocessable();
+        DB::table('lead_visits')->update(['expires_at' => now()->subMinute()]);
+        $this->postJson($this->path('lead/lookup'), ['code' => '048729'])->assertNotFound();
+        $this->qualify($second, 1, ['state' => 'rejected', 'reason' => 'duplicate', 'duplicate' => $id, 'correction' => 'Один запрос'])->assertOk();
+        $this->assertDatabaseHas('lead_cards', ['id' => $second, 'root_id' => $id]);
+        $this->assertDatabaseCount('growth_metrika_deliveries', 0);
+        $this->actingAs($this->manager, 'api')->getJson($this->path('lead/config'))->assertForbidden();
+    }
+
+    public function test_leadid_linking_two_qualified_requests_to_one_deal_cancels_second_upload(): void
+    {
+        [$id,$visit] = $this->leadFixture();
+        $deal = $this->deal($this->site);
+        DB::table('service_requests')->where('id', $id)->update(['crm_deal_id' => $deal]);
+        $second = $this->request($this->site, null, ['channel' => 'call']);
+        $this->qualify($id)->assertOk();
+        $this->qualify($second, 0, ['visit_id' => $visit, 'code' => '048729'])->assertOk();
+        DB::table('service_requests')->where('id', $second)->update(['crm_deal_id' => $deal]);
+        app(LeadEvents::class)->mergeDeal($this->site, $deal);
+        $this->assertSame(1, DB::table('growth_metrika_deliveries')->where('status', 'queued')->count());
+        $this->assertSame(1, DB::table('lead_events')->where('active', true)->count());
+    }
+
+    public function test_leadid_schema_rolls_back_without_removing_existing_deliveries(): void
+    {
+        $this->configuredDeal();
+        app(OfflineConversionService::class)->collect();
+        $m = require base_path('../leget-db/database/migrations/2026_12_15_200000_lead_id.php');
+        $m->up();
+        $m->down();
+        $this->assertFalse(Schema::hasTable('lead_events'));
+        $this->assertDatabaseCount('growth_metrika_deliveries', 2);
+    }
+
+    public function test_leadid_deal_facts_use_verified_visit_and_no_historical_replay(): void
+    {
+        [$id,$visit,$cfg] = $this->leadFixture();
+        $deal = $this->deal($this->site, ['contract_number' => '100', 'contract_date' => now()->toDateString(), 'amount' => 100, 'signed_at' => now()->toDateString()]);
+        DB::table('service_requests')->where('id', $id)->update(['crm_deal_id' => $deal]);
+        $cfg['goals']['paid'] = ['target' => 'money', 'export' => true];
+        $cfg['goals']['signed'] = ['target' => 'contract', 'export' => false];
+        $this->postJson($this->path('lead/config'), ['version' => 1, 'request_key' => (string) Str::uuid()] + $cfg)->assertOk();
+        $this->travel(2)->minutes();
+        DB::table('crm_events')->insert(['id' => (string) Str::ulid(), 'license_id' => $this->site, 'entity_type' => 'deals', 'entity_id' => $deal, 'action' => 'updated', 'data' => json_encode(['after' => ['signed_at' => now()->toDateString()]]), 'created_at' => now()]);
+        $this->payment($this->site, $deal, 'payment', 100);
+        $service = app(OfflineConversionService::class);
+        $service->collect();
+        $service->collect();
+        $this->assertDatabaseCount('lead_events', 2);
+        $this->assertDatabaseCount('growth_metrika_deliveries', 1);
+        $this->assertStringContainsString('Price,Currency', $service->csv(DB::table('growth_metrika_deliveries')->first()));
+        $this->payment($this->site, $deal, 'refund', 10);
+        $service->deliver();
+        Http::assertNothingSent();
+        $this->assertDatabaseHas('growth_metrika_deliveries', ['status' => 'cancelled']);
+    }
+
+    public function test_leadid_stale_worker_and_reconciliation_never_repeat_post(): void
+    {
+        [$id] = $this->leadFixture();
+        $this->qualify($id)->assertOk();
+        DB::table('growth_metrika_deliveries')->update(['status' => 'sending', 'locked_at' => now()->subMinutes(6)]);
+        $service = app(OfflineConversionService::class);
+        $service->deliver();
+        $row = DB::table('growth_metrika_deliveries')->first();
+        $this->assertSame('uncertain', $row->status);
+        $this->postJson($this->path('lead/reconcile/'.$row->id), ['request_key' => (string) Str::uuid(), 'note' => 'Проверен журнал загрузок', 'upload_id' => '99'])->assertOk();
+        Http::fakeSequence()->push(['uploading' => ['id' => 99, 'status' => 'PROCESSED']]);
+        $service->deliver();
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request->method() === 'GET');
+    }
+
+    public function test_leadid_http_failures_midnight_and_expiration(): void
+    {
+        $this->travelTo(now()->setTime(23, 59, 58));
+        [$id,$visit] = $this->leadFixture();
+        $instant = now()->timestamp;
+        $this->qualify($id)->assertOk();
+        foreach ([1, 2] as $i) {
+            $other = $this->request($this->site, null, ['channel' => 'call']);
+            $this->qualify($other, 0, ['code' => '048 729', 'visit_id' => $visit])->assertOk();
+        }
+        $this->travel(5)->minutes();
+        Http::fakeSequence()->push([], 400)->push([], 401)->push([], 503);
+        $service = app(OfflineConversionService::class);
+        $service->deliver();
+        $service->deliver();
+        Http::assertSentCount(3);
+        Http::assertSent(fn ($r) => str_contains($r->body(), "qualified_lead,$instant") && ! str_contains($r->body(), 'Price'));
+        $this->assertSame(2, DB::table('growth_metrika_deliveries')->where('status', 'failed')->count());
+        $this->assertDatabaseHas('growth_metrika_deliveries', ['status' => 'uncertain']);
+        $this->travel(22)->days();
+        $service->collect();
+        $this->assertDatabaseHas('lead_visits', ['id' => $visit, 'client_id' => null]);
+        $this->assertDatabaseHas('growth_metrika_deliveries', ['payload' => '{}']);
+    }
+
+    public function test_leadid_duplicate_after_upload_suppresses_primary_reexport(): void
+    {
+        [$id,$visit] = $this->leadFixture();
+        $this->qualify($id)->assertOk();
+        Http::fakeSequence()->push(['uploading' => ['id' => 71, 'status' => 'PROCESSED']]);
+        $this->travel(2)->seconds();
+        $service = app(OfflineConversionService::class);
+        $service->deliver();
+        $main = $this->request($this->site, null, ['channel' => 'call']);
+        $this->qualify($id, 1, ['state' => 'rejected', 'reason' => 'duplicate', 'duplicate' => $main, 'correction' => 'Выбрана основная заявка'])->assertOk();
+        $this->qualify($main, 0, ['visit_id' => $visit, 'code' => '048729'])->assertOk();
+        $this->assertDatabaseCount('growth_metrika_deliveries', 1);
+        $this->assertDatabaseHas('growth_metrika_deliveries', ['status' => 'uncertain', 'error' => 'crm_correction']);
+    }
+
     private function configuredDeal(): string
     {
         $deal = $this->deal($this->site, ['signed_at' => now()->subDay()->toDateString(), 'contract_number' => '100', 'contract_date' => now()->subDay()->toDateString(), 'amount' => 100]);
@@ -287,7 +499,7 @@ class GrowthInsightsTest extends TestCase
         return $id;
     }
 
-    private function request(string $site, ?string $deal, array $data = []): string
+    protected function request(string $site, ?string $deal, array $data = []): string
     {
         $id = (string) Str::ulid();
         DB::table('service_requests')->insert($data + ['id' => $id, 'license_id' => $site, 'crm_deal_id' => $deal, 'service_type' => 'consultation', 'name' => 'Private', 'phone' => '79991234567', 'created_at' => now(), 'updated_at' => now()]);

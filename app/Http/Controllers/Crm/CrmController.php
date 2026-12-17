@@ -440,6 +440,9 @@ final class CrmController extends Controller
                 abort(404);
             }
             $saved = $this->store->update(self::TABLES[$resource], $row, (int) $v['version'], $data);
+            if ($resource === 'incoming' && $action === 'convert' && \Illuminate\Support\Facades\Schema::hasTable('lead_events')) {
+                app(\App\Services\Growth\LeadEvents::class)->mergeDeal($site, $dealId);
+            }
             $this->store->event($r, $site, $resource, $id, $action, $eventData + $data, $client, $dealId);
 
             return ['success' => true, 'item' => $this->store->present($saved), 'deal_id' => $dealId];

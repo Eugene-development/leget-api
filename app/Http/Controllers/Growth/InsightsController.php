@@ -79,9 +79,17 @@ final class InsightsController extends Controller
             unset($settings->oauth_token);
         }
 
-        return response()->json(['settings' => $settings,
-            'deliveries' => DB::table('growth_metrika_deliveries')->where('license_id', $site)->orderByDesc('created_at')->limit(100)
-                ->get(['id', 'deal_id', 'milestone', 'goal', 'status', 'attempts', 'upload_id', 'provider_status', 'error', 'created_at', 'delivered_at']),
+        $deliveries = DB::table('growth_metrika_deliveries as d')
+            ->where('d.license_id', $site)->orderByDesc('d.created_at')->limit(100)
+            ->select(['d.id', 'd.deal_id', 'd.milestone', 'd.goal', 'd.status', 'd.attempts', 'd.upload_id', 'd.provider_status', 'd.error', 'd.created_at', 'd.delivered_at']);
+        if (\Illuminate\Support\Facades\Schema::hasTable('lead_events')) {
+            $deliveries->leftJoin('lead_events as e', fn ($join) => $join
+                ->on('e.id', '=', 'd.lead_event_id')->on('e.license_id', '=', 'd.license_id'))
+                ->addSelect('e.request_id');
+        }
+
+        return response()->json(['labels' => \App\Services\Growth\LeadEvents::STAGES, 'settings' => $settings,
+            'deliveries' => $deliveries->get(),
             'missing_identifiers' => DB::table('crm_deals')->where('license_id', $site)->whereNotNull('signed_at')->whereNotIn('id', DB::table('service_requests')->where('license_id', $site)->whereNotNull('crm_deal_id')->select('crm_deal_id'))->count(),
         ]);
     }
@@ -96,6 +104,7 @@ final class InsightsController extends Controller
         return $this->store->mutate($r, $site, function () use ($r, $site, $v) {
             $this->access->site($r->user()->fresh(), $site, true);
             $row = DB::table('growth_metrika_settings')->where('license_id', $site)->lockForUpdate()->first();
+            abort_if(!empty($row->lead_config),409,'Используйте настройки LeadID.');
             if ($row) {
                 abort_unless((int) ($v['version'] ?? 0) === (int) $row->version, 409, 'Настройки уже изменены. Обновите страницу.');
             }
@@ -131,9 +140,11 @@ final class InsightsController extends Controller
             abort_unless(in_array($row->status, ['failed', 'uncertain'], true), 409, 'Эта доставка уже обрабатывается или завершена.');
             abort_if($row->status === 'uncertain' && ! $r->boolean('confirm_possible_duplicate'), 422, 'Проверьте загрузки Метрики и подтвердите возможный повтор.');
             $settings = DB::table('growth_metrika_settings')->where('license_id', $site)->where('enabled', true)->first();
-            abort_unless($settings && $settings->counter_id === $row->counter_id && ($row->upload_id || $settings->{$row->milestone.'_goal'}), 422, 'Включите передачу и задайте цель для счётчика этой конверсии.');
+            $target = !empty($row->lead_event_id)?$row->goal:($settings->{$row->milestone.'_goal'}??null);
+            abort_if($row->error==='crm_correction',409,'Исправленное событие нельзя отправить повторно.');
+            abort_unless($settings && $settings->counter_id === $row->counter_id && ($row->upload_id || $target), 422, 'Включите передачу и задайте цель для счётчика этой конверсии.');
             $recheck = ! empty($row->upload_id);
-            DB::table('growth_metrika_deliveries')->where('id', $id)->update(['status' => $recheck ? 'uploaded' : 'queued', 'goal' => $recheck ? $row->goal : $settings->{$row->milestone.'_goal'}, 'upload_id' => $row->upload_id, 'provider_status' => $recheck ? $row->provider_status : null, 'error' => null, 'retry_at' => now(), 'updated_at' => now()]);
+            DB::table('growth_metrika_deliveries')->where('id', $id)->update(['status' => $recheck ? 'uploaded' : 'queued', 'attempts'=>0,'goal' => $recheck ? $row->goal : $target, 'upload_id' => $row->upload_id, 'provider_status' => $recheck ? $row->provider_status : null, 'error' => null, 'retry_at' => now(), 'updated_at' => now()]);
             $this->store->event($r, $site, 'metrika_deliveries', $id, $recheck ? 'poll_retry_requested' : 'retry_requested', ['possible_duplicate' => $row->status === 'uncertain']);
 
             return ['success' => true];
